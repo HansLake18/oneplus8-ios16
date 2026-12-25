@@ -1,6 +1,6 @@
 # scripts/ — 自研构建 / 打包 / 修补脚本
 
-> 参考 [luuu20309/k30pro-ios18-port](https://github.com/luuuu20309/k30pro-ios18-port) 的仓库组织方式。
+> 参考 [luuu20309/k30pro-ios18-port](https://github.com/luuu20309/k30pro-ios18-port) 的仓库组织方式。
 > 全部为本项目自写脚本，**不包含任何镜像、内核、固件、`.dylib` 或编译产物**；脚本均假定在项目根目录存在如下自备输入：
 >
 > - `ios16/xnu/`（xnu-8796.141.3 + Kebab 源码树）
