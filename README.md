@@ -22,18 +22,18 @@
 | **外放音频（2×TFA9874 + ADSP）** | ✅ 已实机验证 | `kebab_adsp.c` + `kebab_amp.c` + `kebab_audio.c` + 用户态 HKAudio HAL；启动音频自检已关（inst934） |
 | **电量 / 充电** | ✅ 已实机验证（局部 UI 待复测） | inst973 并入上游同机型方案（PM8150B FG + `LMIPowerSource`）；曾出现充电闪电叠在百分比上、需刷新才正常，待复测 |
 | **iOS 自带 App / 图标 / 壁纸 / 小组件** | ✅ 大部分完成 | 自带 App 图标补齐；app extension 注册链路打通（AMFI 0x60 查询 err=78 修复 + LaunchServices 加载 `.appex` 成功），小组件渲染恢复；背景壁纸已显示；**遗留：部分 App 打开空白** |
-| **系统 UI 细节** | 🔄 遗留 | 状态栏红条回退（`rdar:45025538`）、键盘地球键偏移（偏左被圆角切一半）、设置→墙纸「+」卡死、UI 裁切 |
+| **系统 UI 细节** | 🔄 遗留 | 状态栏红条返回（`rdar:45025538`）、键盘地球键偏移（偏左被圆角切一半）、设置→墙纸「+」卡死、UI 裁切 |
 | **UFS / 根文件系统** | 🔄 读路径可用，写路径未完成 | NativeUfs（LUN0 userdata APFS 读挂载）；NativeUfs 写路径（`/private/var` rw）遗留；运行时 `/usr/lib`、`/Applications` 为 EROFS |
 | **GPU（Adreno 650）+ Metal** | 🔄 部分 | 内核 adreno650 驱动栈 + `libkebabmetal_facade.dylib` 注入 backboardd，硬件合成在线（`KEBAB SWAPT` 稳定）；Metal 完整加速 / 900E 冻结待修 |
-| **QCA6390 Wi‑Fi** | 🔄 **驱动与数据面 ✅，联网判定 ❌（当前主线）** | 设置→无线局域网页面秒开；开关可开/关；可扫描热点列表；可连接 WPA2（首次需重输密码）；DHCP 拿到 IP / 网关 / DNS，内核抓包见 DNS 解析、TCP 握手、HTTP 200（含 `captive.apple.com/hotspot-detect.html`）。**但 iOS 一直判「无互联网连接」，状态栏图标空心，App 无法联网，Safari 启动即闪退** |
+| **QCA6390 Wi‑Fi** | 🔄 **驱动与数据面 ✅，联网判定 ❌（当前主线）** | 设置→无线局域网页面秒开；开关可开/关；可扫描热点列表；可连接 WPA2（首次需重输密码）；DHCP 拿到 IP / 网关 / DNS，内核拓包见 DNS 解析、TCP 握手、HTTP 200（含 `captive.apple.com/hotspot-detect.html`）。**但 iOS 一直判「无互联网连接」，状态栏图标空心，App 无法联网，Safari 启动即闪退** |
 | **系统睡眠 / 息屏** | ⚠️ 不支持 | 锁屏仅灭背光，系统不睡眠 |
 | **蓝牙（QCA6390 BT）** | ⬜ 未开始 | 仅有 `kebab_bluetooth.c` 骨架（QUPv3 GENI 板级后端） |
 | **相机（IMX686）/ 麦克风 / 振动 / 三段式 / 手电筒** | ⬜ 未开始 | — |
-| **系统时钟 / NTP** | ⬜ 待联网后 | 连网判定修好后再验 |
+| **系统时钟 / NTP** | ⬜ 待联网后 | 连网判定修好后验 |
 
 ### 二、当前主线：Wi‑Fi 联网判定层（摘要）
 
-- **数据通路已通（inst1008 串口抓包）**：关联后 IP `192.168.50.89/24`、网关/DNS `192.168.50.1`；`syn=3038 ack=3048 rst=14`，发出 25834 帧 / 收到 18659 帧、丢 0；`HTTP/1.1 200 OK` 189 条，唯一 captive 探测 `/hotspot-detect.html` 经 `61.241.15.91:80` 返回 200 → 问题在 iOS 判定层，不在驱动 / 路由。
+- **数据通路已通（inst1008 串口拓包）**：关联后 IP `192.168.50.89/24`、网关/DNS `192.168.50.1`；`syn=3038 ack=3048 rst=14`，发出 25834 帧 / 收到 18659 帧、丢 0；`HTTP/1.1 200 OK` 189 条，唯一 captive 探测 `/hotspot-detect.html` 经 `61.241.15.91:80` 返回 200 → 问题在 iOS 判定层，不在驱动 / 路由。
 - **上游核对**：同机型的 HakiOS `instantnoodle-xnu`（iOS 16.5）、k30pro26、k60pro-ios26-adaptation **均无判定层补丁**；它们靠 IOKit `IO80211Controller` / `IONetworkInterface` + `IONetworkStack` 让 configd 自建 Wi‑Fi 网络服务并 DHCP，由 `SCNetworkReachability` 自然判为可达。
 - **判定逻辑离线还原**：`-[WFHealthManager currentNetworkHasNoInternetConnection]` —— `failNoInternetDiagnosticsTests` 或 `interface.ipv4SelfAssigned` 为真 → 无互联网；否则 `interface.hasNoGatewayIP == NO` → 有互联网；为真时看 `evaluator→path.status`。
 - **探针试验（inst1009–1021）**：把 `wfprobe.dylib` 经 `DYLD_INSERT_LIBRARIES` 注入 Preferences，打印判定输入 + configd 动态存储 + `SCNetworkReachability` 标志。已排除 env 截断、`/usr/lib` EROFS、缺 `LC_CODE_SIGNATURE`、linker-signed 签名、chained fixups 等问题；inst1020 实机日志确认 dylib 被 open（err=0）、AMFI 被内核放行，但**构造函数未执行**（无 `KEBAB SAY: WF init loaded`，也无任何 `wfprobe.log` open）；对比运行正常的 `libkebabmetal_facade.dylib` 后确认是 `__DATA_CONST,__mod_init_func` 节格式不被本机 dyld 执行。inst1021 改用与 facade 相同配方（`-Wl,-undefined,dynamic_lookup` + `codesign -s - --pagesize 4096`，产物为 `LC_DYLD_INFO_ONLY` + `__TEXT,__init_offsets` + `__objc_classlist`），已构建待刷。
@@ -71,9 +71,24 @@
 ├── README.md                              # 本页：实机状态总览（中文 + English 摘要）
 ├── docs/
 │   └── STATUS-2026-12-25.md               # 2026-12-25 设备状态与 Wi‑Fi 判定层过程全记录
+├── scripts/                               # 自研构建 / 打包 / 修补脚本（说明见 scripts/README.md）
+│   ├── README.md
+│   ├── build-inst.sh                      # 主构建流水线（编内核→prelink→补丁→payload→boot.img）
+│   ├── build-ios16-run.sh                 # 单次 xnu make 调用（buildenv 工具链）
+│   ├── rebuild-boot.sh                    # 只重打 payload + boot 镜像（不重编内核）
+│   ├── make-payload-fat.py                # FAT32 boot payload 生成器
+│   ├── verify-payload-fat.py              # payload 独立校验器
+│   ├── patch-donor.py + donor-patches.txt # prelink donor kext 运行期字节补丁
+│   ├── mk_sparse_stream.py                # raw → AOSP sparse 流式转换
+│   ├── mk_sparse_diff.py                  # 稀疏增量（只刷差异块）
+│   ├── adt-set-prop.py                    # Apple 设备树（ADT）属性编辑
+│   ├── build-facade.sh                    # libkebabmetal_facade.dylib
+│   └── build-hkaudio.sh                   # HKAudio.driver
 └── tools/
     └── restore-ios-20261221.sh            # 一键还原脚本（A/B/C 三阶段）
 ```
+
+> 脚本内路径均已归一化为相对项目根（或可用 `MBOOTIMG` / `XNUDEPS` / `PYTHON` 等环境变量覆盖）；仓库不含任何镜像、内核、闭源固件或编译产物，运行前需自备 `ios16/xnu` 源码树、donor kernelcache、Xcode SDK 等。
 
 ---
 
@@ -124,5 +139,9 @@
 | **Current userdata (flashable sparse image)** | `651f-wififix3.simg` | `9,365,917,720` B | — |
 | **Root working image (raw APFS, System + Data)** | `651f-root.img` | `11,999,997,952` B | — |
 | **ADT (chip-id / unique-chip-id zeroed)** | `adt-instantnoodle.dtb` | `20,232` B | — |
+
+### 4. Build & Packaging Scripts
+
+Self-written build/packaging/patching scripts (sources only, no binaries or blobs) live in [scripts/](scripts/README.md): `build-inst.sh`, `build-ios16-run.sh`, `rebuild-boot.sh`, `make-payload-fat.py`, `verify-payload-fat.py`, `patch-donor.py` + `donor-patches.txt`, `mk_sparse_stream.py`, `mk_sparse_diff.py`, `adt-set-prop.py`, `build-facade.sh`, `build-hkaudio.sh`. All paths are normalized relative to the project root and can be overridden via `MBOOTIMG` / `XNUDEPS` / `PYTHON`.
 
 > Full Wi‑Fi connectivity-verdict investigation and material list: [docs/STATUS-2026-12-25.md](docs/STATUS-2026-12-25.md) (Chinese).
