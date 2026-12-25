@@ -1,0 +1,11 @@
+# Donor-kext workarounds applied inside kernel.macho (__PLK_TEXT_EXEC).
+#
+# Format: <runtime VA>:<little-endian bytes>
+# Runtime VAs are the addresses printed in a panic ("at pc 0xfffffe0008c...").
+#
+# 0xfffffe0008c9638c  original 0xfffffff005a5e38c
+#   bl 0xfffffff005a5c7a8  -- callee dereferences its `this` (already NULL,
+#   came from [x19+0xe0], i.e. the surface the donor expects us to provide).
+#   Replacing the call with a NOP leaves x0 = NULL, the following
+#   `strb w0, [x19, #0xe8]` stores 0, exactly the "did nothing" result.
+0xfffffe0008c9638c:d503201f
