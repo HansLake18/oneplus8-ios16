@@ -1,0 +1,4 @@
+# Board/XNU patch series for instantnoodle.
+# The current iOS 16.7.16 line carries its patches inside the self-built xnu tree
+# (ios16/xnu, "Kebab" patch stack); the sources are not mirrored as patch files in
+# this repository yet. Listed here for format-2 ordering only.

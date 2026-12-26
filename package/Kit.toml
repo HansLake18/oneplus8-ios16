@@ -1,0 +1,10 @@
+schema = 1
+
+[kit]
+name = "instantnoodle"
+version = "1.0.0"
+description = "OnePlus 8 (instantnoodle, SM8250 kona) board kit: UniXNU + iOS 16.7.16 (20H392)"
+
+[match]
+arch = "AARCH64"
+fdt_compatible = ["qcom,kona", "oneplus,instantnoodle", "qcom,kona-mtp"]

@@ -1,0 +1,10 @@
+# Linux defconfig syntax for UniXNU format 2: CONFIG_XNU_<NAME> becomes XNU_<NAME>.
+# This port is iOS 16.7.16 (20H392) / arm64 (T8015 donor, 4 KiB pages) and uses its
+# own xnu tree (ios16/xnu, xnu-8796.141.3 + Kebab patch stack); the defconfig records
+# the functional mapping only. Runtime boot arguments for the current line live in
+# ios16/out/unixnu.toml and are documented in docs/STATUS-2026-12-27.md.
+CONFIG_XNU_ARM_DT_PLATFORM=y
+CONFIG_XNU_ARMCPU=y
+CONFIG_XNU_NATIVE_LEGACY_DISPLAY=y
+# CONFIG_XNU_ARMVIRT_PLATFORM is not set
+CONFIG_XNU_CRYPTO_BOOTSTRAP="prelinked"

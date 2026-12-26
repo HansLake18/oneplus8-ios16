@@ -1,0 +1,72 @@
+schema_version = 2
+
+[board]
+example = false
+name = "instantnoodle"
+soc = "SM8250"
+soc_source = "sm8250"
+os_profile = "ios-16.7.16-20H392"
+description = "OnePlus 8 (instantnoodle / IN2010, SM8250 kona, Adreno 650, QCA6390 Wi-Fi/BT, 1080x2400 panel, A/B slots): UniXNU with the self-built Kebab kernel patch stack on iOS 16.7.16 (20H392, iPhone10,3 donor). Current status, verified fixes and the 900E bisection: docs/STATUS-2026-12-27.md."
+kit = "instantnoodle"
+
+[components]
+# Status: format-2 metadata conversion. The working drivers live in this project's
+# self-built tree (ios16/xnu "Kebab" patch stack + userland bridges, see README.md);
+# the canonical IDs below are the catalog components whose role this port fills today.
+include = ["ArmDTPlatform", "ArmCpu", "DarwinBoot", "GopFramebuffer", "XnuPrelink"]
+
+[kernel]
+defconfig = "instantnoodle_defconfig"
+config_fragments = []
+# The Kebab patch stack currently lives in the local xnu tree; patches/xnu/series is a
+# placeholder ordering file (see its header). The stock UniXNU SoC/OS series are not
+# applied by this board's build (scripts/build-inst.sh).
+patch_series = ["device:patches/xnu/series"]
+
+[device_tree]
+source = "device:dts/instantnoodle.dts"
+include_dirs = ["soc:dts"]
+
+[ipsw]
+# Donor identity verified from the local iOS 16.7.16 IPSW (ipsw/, 5.7 GB, not distributed).
+# url / chip_id / board_id: fill from BuildManifest.plist of the official iPhone10,3
+# 16.7.16 (20H392) restore before enabling `unixnu ipsw fetch`.
+product = "iPhone10,3"
+version = "16.7.16"
+build = "20H392"
+device_class = "d22ap"
+fetch = ["KernelCache", "DeviceTree", "StaticTrustCache"]
+
+[userdata]
+# Android userdata on UFS LUN 0, 4096-byte logical blocks (device GPT, 2026-12-21).
+first_lba = 0x3f13a8
+last_lba = 0x1d197fa
+lba_bytes = 4096
+
+[bootimg]
+# Boot images on this line are assembled by scripts/build-inst.sh (mkbootimage) from the
+# FAT32 payload built by scripts/make-payload-fat.py; the stock UniXNU header v4 pipeline
+# is not wired yet (porting.toml: packaging).
+
+[payload]
+# Local payload is ios16/out/payload.bin (FAT32, verified by scripts/verify-payload-fat.py).
+# size_mib / volume mirror the current payload budget; keep in sync when switching to
+# the stock payload builder.
+volume = "INSTANT"
+size_mib = 192
+loader = "firmware"
+title = "UniXNU"
+
+[payload.adt]
+# Apple device tree input for the port (ios16/out/adt-instantnoodle.dtb, 20,232 bytes).
+# chip-id / unique-chip-id are intentionally all zero on this line: writing a non-zero
+# chip-id back makes CoreAnimation surface creation fail (black screen on console).
+chip_id = "0"
+unique_chip_id = "0"
+psci_method = "smc"
+
+[package]
+unixnu = "../UniXNU"
+
+[package.defconfig]
+"ios-16.7.16-20H392" = "instantnoodle_defconfig"

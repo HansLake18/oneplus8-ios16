@@ -1,0 +1,18 @@
+/local.toml
+/build/
+/out/
+__pycache__/
+*.pyc
+.DS_Store
+/.cache/
+# Local build artifacts, donor images, IPSW, firmware and logs are never committed.
+/ios16/
+/ios26/
+/ipsw/
+/donor20H392/
+/firmware/
+/logs/
+/backups/
+/archive/
+/work/
+/buildenv/
