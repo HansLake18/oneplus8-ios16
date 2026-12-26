@@ -1,37 +1,30 @@
-# scripts/ — 自研构建 / 打包 / 修补脚本
+# `scripts/` — 一加 8（`instantnoodle`）UniXNU + iOS 16.7.16 构建 / 打包 / 修补 / 诊断脚本
 
-> 参考 [luuu20309/k30pro-ios18-port](https://github.com/luuu20309/k30pro-ios18-port) 的仓库组织方式。
-> 全部为本项目自写脚本，**不包含任何镜像、内核、固件、`.dylib` 或编译产物**；脚本均假定在项目根目录存在如下自备输入：
->
-> - `ios16/xnu/`（xnu-8796.141.3 + Kebab 源码树）
-> - `donor20H392/kcache.arm64`（从本人设备自提的 donor kernelcache）
-> - `ios16/out/{unixnu.toml, adt-instantnoodle.dtb, kernel-shim-fv-inst.bin, instantnoodle-live.dtb}`
-> - `work/wifi-build/out/ath11k.o`（Linux ath11k 编译产物）；`buildenv/bin/` 工具链 shim；`UniXNU/Resources/Scripts/mkbootimg.py`
+> 本目录仅保存**自研脚本源码**（纯文本），不包含任何镜像、内核、闭源固件或编译产物。路径均以项目根为基准（`cd "$(dirname "$0")/.."`）或可用环境变量（`PROJECT` / `PYTHON` / `MBOOTIMG` / `XNUDEPS` 等）覆盖。运行前请先在项目根准备 `ios16/xnu` 源码树、donor kernelcache、Xcode SDK 等本地物料。
 
-## 脚本清单
-
-| 脚本 | 作用 | 用法 / 关键环境变量 |
+| 脚本 | 用途 / 一句话说明 | 主要输入 → 输出 |
 | --- | --- | --- |
-| `build-inst.sh` | 主构建流水线：编译 QCA6390 固件汇编 + xnu 增量编译 → prelink（合 donor kernelcache）→ donor kext 补丁 → payload FAT32 → 校验 → mkbootimg → `boot-current.img` | `BUILD_JOBS=4 sh scripts/build-inst.sh <N>`；`MBOOTIMG`、`PYTHON` 可覆盖 |
-| `build-ios16-run.sh` | 单次 xnu `make` 调用（不写盘，工具/临时目录均在 `buildenv/`） | `BUILD_SDK=iphoneos BUILD_JOBS=6 scripts/build-ios16-run.sh`；`XNUDEPS` 可覆盖 |
-| `rebuild-boot.sh` | 只重打 payload FAT 与 boot 镜像（内核沿用 `ios16/out/kernel.macho`，不重编） | `sh scripts/rebuild-boot.sh <N>`；改 `unixnu.toml` boot-args 时用 |
-| `make-payload-fat.py` | 纯 Python 生成 64 MiB FAT32 boot payload（`/EFI/UniXNU/unixnu.toml` + `Payloads/kernel.macho[.adt]`，LFN、时间戳固定 1980-01-01 可复现） | `python3 scripts/make-payload-fat.py --out payload.img --toml unixnu.toml --kernel kernel.macho --adt adt.dtb` |
-| `verify-payload-fat.py` | 独立 FAT32 读取器：解析 BPB/FAT/LFN，打印每个文件大小与 sha256，并与源文件逐字节比对 | `python3 scripts/verify-payload-fat.py payload.img [kernel.macho unixnu.toml adt.dtb]` |
-| `patch-donor.py` | 对 `kernel.macho` 内 `__PLK_TEXT_EXEC` 段的 donor kext 做运行期字节补丁（release 内核无法运行期改内核 text） | `python3 scripts/patch-donor.py kernel.macho scripts/donor-patches.txt` |
-| `donor-patches.txt` | 补丁表（`<运行期 VA>:<小端字节>`）；当前一条：`0xfffffe0008c9638c:d503201f`（NOP 掉 donor 空指针调用） | 被 `patch-donor.py` 读取 |
-| `mk_sparse_stream.py` | raw 镜像 → AOSP sparse 流式转换（批 4 MiB，不整图入内存） | `python3 scripts/mk_sparse_stream.py <raw.img> <out.simg>` |
-| `mk_sparse_diff.py` | 两份 raw 镜像的差异块 → 只含差异段的 sparse（其余 `DONT_CARE`），刷 userdata 时避免整盘重写 | `python3 scripts/mk_sparse_diff.py <pristine.img> <new.img> <out.simg>` |
-| `adt-set-prop.py` | 编辑 Apple 设备树（ADT）任意长度属性（用于 `/chosen/root-matching` 等） | `python3 scripts/adt-set-prop.py in.dtb out.dtb chosen root-matching --file root-matching.xml`；`--hex/--string/--list` |
-| `build-facade.sh` | 编译并签名 `libkebabmetal_facade.dylib`（backboardd/SpringBoard 的 Metal 设备桥） | `sh scripts/build-facade.sh`；需自备 `buildenv/tmp/amobjc/{frontend,pm4}.o` 与 `work/gpu/kebabmetal` Rust 静态库 |
-| `build-hkaudio.sh` | 编译并签名 `HKAudio.driver`（AudioServerPlugIn，写 `/dev/hk-audio`） | `sh scripts/build-hkaudio.sh`；需自备 `userland/hkaudio/{audio_plugin.c,Info.plist}` |
+| `build-inst.sh` | **主构建流水线**：编 `xpram`/nvram → 编 xnu（`build-ios16-run.sh`）→ prelink → 补丁 donor kext → 打 FAT32 boot payload → 组 `boot.img`；用法 `BUILD_JOBS=4 sh tools/build-inst.sh <N>` | `ios16/xnu` 源码 + donor kernelcache → `ios16/out/boot-instantnoodle-inst<N>.img` |
+| `build-ios16-run.sh` | 单次 `make` 调用（由 `build-inst.sh` 调用）：在 `buildenv` 工具链里执行 xnu 目标编译与链接 | xnu Makefile 目标 → `xnu-build/…` 目标文件 |
+| `rebuild-boot.sh` | 只重打 payload + boot 镜像，不重编内核（改 `unixnu.toml` / boot-args / ADT 时用） | `xnu-build` 现有产物 + `unixnu.toml` → `ios16/out/boot-instantnoodle-inst<N>.img` |
+| `build-timefix.sh` | 编译+签名 `timefix.dylib`（NTP 对时：注入 `configd`，请求 `time.apple.com` 并 `settimeofday`）→ 生成 `kebab_timefix_image.h` | `tools/timefix_dylib.c`（自备）→ `buildenv/tmp/{timefix.dylib,kebab_timefix_image.h}` |
+| `build-torch.sh` | 编译+签名 `torch.dylib`（手电筒：注入 `mediaserverd`，调 PM8150L flash LED）→ 生成 `kebab_torch_image.h` | `tools/torch_dylib.m`（自备）→ `buildenv/tmp/{torch.dylib,kebab_torch_image.h}` |
+| `build-wfprobe.sh` | 编译+签名 `wfprobe.dylib`（Wi‑Fi 判定探针 + Metal facade 注入到 Preferences 进程）→ 生成 `kebab_wfprobe_image.h` | `tools/wfprobe_dylib.c`（自备）→ `buildenv/tmp/{wfprobe.dylib,kebab_wfprobe_image.h}` |
+| `build-facade.sh` | 重新编译并签名 `libkebabmetal_facade.dylib`（backboardd/SpringBoard 的 Metal 设备来源），`install_name=/usr/lib/libkebabmetal_facade.dylib`、`-Wl,-not_for_dyld_shared_cache` | `tools/metal_facade.m` + `buildenv/tmp/amobjc/*.o` + `work/gpu/kebabmetal` Rust 静态库（自备）→ `buildenv/tmp/libkebabmetal_facade.dylib` |
+| `build-hkaudio.sh` | 生成 `HKAudioHAL.bundle`（aarch64 + x86_64 双架构；x86_64 由 iOS 17.0 SDK `AudioServerPlugIn.h` fail-soft 编译） | `userland/hkaudio/{HKAudio.driver,HKAudioHAL.bundle}`（自备）→ `userland/hkaudio/build/HKAudio.driver`、`HKAudioHAL.bundle` |
+| `make-payload-fat.py` | 从 `buildenv/xnu-build/DEBUG_ARM64_T8103/*` 生成 FAT32 boot payload（含 `adt.dtb`、`unixnu.toml`、`unixnu.toml.meta`；自动估算 `kalloc_safe`/`wq_safe`） | prelink kernel + DTB + toml → `ios16/out/payload.bin` + `payload.meta` |
+| `verify-payload-fat.py` | 独立校验 payload FAT 镜像：分区表、FAT 区间安全、`payload.meta` 元数据、内核/DTB/toml 文件一致性 | `ios16/out/payload.bin` + 源文件 → 退出码 0/1 |
+| `patch-donor.py` + `donor-patches.txt` | prelink 后对 donor kernelcache 的 kext/符号/常量做运行期字节补丁（版本门控、逐行注释） | `donor-prelinked-raw.txt` + `donor-patches.txt` + 源 hex |
+| `mk_sparse_stream.py` | 将 raw 镜像流式转换为 AOSP sparse 镜像（16KB 块）；用法 `python3 scripts/mk_sparse_stream.py <src.raw> <out.simg> [mount_dir]` | raw `.img` → `.simg`（`fastboot flash userdata`） |
+| `mk_sparse_diff.py` | 增量 sparse：只保留新镜像相对旧镜像的差异块，未变/全零块标 `DONT_CARE`；用法 `python3 scripts/mk_sparse_diff.py <old.raw> <new.raw> <out.simg> [mount_dir]` | old/new raw → 差异 `.simg` |
+| `adt-set-prop.py` | 编辑 Apple 设备树（ADT）属性：`set/add/delete <node> <prop> [value]` | `adt-instantnoodle.dtb` → 修改后 dtb |
+| `serial-stamp.py` | USB 串口带 `[  秒]` 主机时间戳抓包；用法 `python3 scripts/serial-stamp.py <seconds> <logfile>`；**同一设备同一时间只能运行一个实例**（双读会拆分字节流导致时间轴错乱） | USB `usbmodem*` 串口 → 带时间戳日志 |
+| `usb-cmd.py` | 向 kebab USB 串口命令接口发送一行命令并收集输出（默认日志 `logs/usb-last.log`）；用法 `python3 scripts/usb-cmd.py '<CMD>' [seconds] [logfile]` | 发送一行 → 输出 + 日志 |
+| `../tools/restore-ios-20261221.sh` | 一键还原脚本：A/B/C 三阶段（bootloader 刷 modem/vbmeta/boot → reboot fastboot → fastbootd 刷 17 个关键分区 + boot + userdata）；可传参覆盖默认路径 | 13.1.0 固件目录 + rootfs/镜像 → 实机还原 |
 
-## 运行时依赖（需自备）
+## 说明
 
-- macOS + Xcode iPhoneOS SDK（`build-facade.sh` / `build-hkaudio.sh` 自动选 `/Applications/Xcode.app/.../iPhoneOS*.sdk` 最新版）
-- `fastboot` 与一键还原脚本 `tools/restore-ios-20261221.sh`
-- `mkbootimg.py`（来自 UniXNU 仓库，默认 `<项目>/UniXNU/Resources/Scripts/mkbootimg.py`）
-
-## 合规提醒
-
-- 脚本仅引用本地镜像/固件路径作为输入，**仓库不存放也永不提交**任何 `.img/.simg/.dylib/.o`、IPSW、rootfs、`dyld_shared_cache`、高通/一加固件。
-- `lmi_wifi_fw.S` 会在本机将自备的 QCA6390 固件汇编内嵌进内核，该固件不得提交到仓库。
+- `build-timefix.sh` / `build-torch.sh` / `build-wfprobe.sh` / `build-facade.sh` / `build-hkaudio.sh` 依赖对应的自研用户态源文件（`tools/timefix_dylib.c`、`tools/torch_dylib.m`、`tools/wfprobe_dylib.c`、`tools/metal_facade.m`、`userland/hkaudio/*`、`work/gpu/kebabmetal`），这些源按作者约定不随本仓库分发，需自备；脚本本身只负责编译、签名、打包。
+- 签名用 `codesign -s - -f --pagesize 4096`（iOS 16 要求 4KB 页粒度，否则 AMFI 拒载）。
+- 所有 shell 脚本用 `sh -n`、Python 脚本用 `python3 -m py_compile` 校验通过后提交。
+- 环境变量：`BUILD_JOBS`（并行度，默认 8）、`PROJECT`（项目根）、`PYTHON`（Python 解释器，默认 `python3`）、`MBOOTIMG` / `XNUDEPS`（`build-inst.sh` 里的 mkbootimage 与依赖路径）。
